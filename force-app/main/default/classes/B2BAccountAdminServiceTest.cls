@@ -286,7 +286,11 @@ private class B2BAccountAdminServiceTest {
 
     @IsTest
     static void status_field_must_be_a_picklist_with_a_value() {
-        if (!B2BAccountAdminTestUtils.hasStatusConfig()) return;
+        // inviteExistingContact validates read access to every panel field
+        // (validateForRead) before it checks the status field's type, so the
+        // running user needs FLS on the flag fields too, not just a status
+        // picklist. Skip like the rest of the suite when it lacks them.
+        if (!B2BAccountAdminTestUtils.canEditPanelFields()) return;
         Account a = B2BAccountAdminTestUtils.newAccount('Acme');
         Contact c = B2BAccountAdminTestUtils.newContact(a.Id, 'Stat', 'Us', false);
 
