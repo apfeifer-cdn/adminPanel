@@ -304,7 +304,7 @@ public without sharing class B2BAccountAdminService {
         describeFlagField(cfg.allOrdersField, true);
         describeFlagField(cfg.financialField, true);
         describeStatusField(cfg.statusField,  true);
-        DriCompanyField dri = DriCompanyField.resolve(cfg.driCompanyValue);
+        DriCompanyField dri = resolveDriCompany(cfg.driCompanyValue);
 
         // If a Contact with this email already exists on the Account, reuse it
         // instead of inserting a duplicate. Accounts sometimes carry several
@@ -375,7 +375,7 @@ public without sharing class B2BAccountAdminService {
     public static void inviteExistingContact(Id accountId, Id contactId, FieldConfig config) {
         FieldConfig cfg = config.validateForRead();
         describeStatusField(cfg.statusField, true);
-        DriCompanyField dri = DriCompanyField.resolveOptional(cfg.driCompanyValue);
+        DriCompanyField dri = resolveDriCompanyOptional(cfg.driCompanyValue);
         List<Contact> found = Database.query(
             'SELECT Id, Email, ' + cfg.statusField + dri.selectSuffix() +
             ' FROM Contact WHERE Id = :contactId LIMIT 1'
@@ -629,61 +629,76 @@ public without sharing class B2BAccountAdminService {
 
     // ---------- DRI company ----------
 
+    /** For Add user: a value is mandatory when the field exists, because the org requires it. */
+    @TestVisible
+    private static DriCompanyField resolveDriCompany(String configured) {
+        DriCompanyField r = resolveDriCompanyOptional(configured);
+        if (r.fieldExists() && !r.hasValue()) {
+            throw new AdminException(
+                'The DRI company for this site is not configured on the Account Users component. ' +
+                'Set it in Experience Builder before adding users.'
+            );
+        }
+        return r;
+    }
+
+    /** For Invite: an unconfigured site leaves the Contact's companies as they are. */
+    @TestVisible
+    private static DriCompanyField resolveDriCompanyOptional(String configured) {
+        Schema.SObjectField f = CONTACT_FIELDS.get(DRI_COMPANY_FIELD.toLowerCase());
+        if (f == null) {
+            return new DriCompanyField(null, null);
+        }
+        Schema.DescribeFieldResult d = f.getDescribe();
+        if (String.isBlank(configured)) {
+            return new DriCompanyField(d, null);
+        }
+        if (d.getType() != Schema.DisplayType.MULTIPICKLIST
+            && d.getType() != Schema.DisplayType.PICKLIST) {
+            throw new AdminException('Contact field "' + d.getName() + '" is not a picklist field.');
+        }
+        if (!d.isAccessible() || !d.isUpdateable()) {
+            throw new AdminException(
+                'You don\'t have permission to edit Contact field "' + d.getName() + '".'
+            );
+        }
+        String wanted = configured.trim();
+        for (Schema.PicklistEntry e : d.getPicklistValues()) {
+            if (e.isActive() && e.getValue().equalsIgnoreCase(wanted)) {
+                return new DriCompanyField(d, e.getValue());   // canonical casing
+            }
+        }
+        throw new AdminException(
+            'DRI company "' + wanted + '" is not an active value of Contact field "' +
+            d.getName() + '". Check the Account Users component in Experience Builder.'
+        );
+    }
+
     /**
      * The site's value for Associated_DRI_Companies__c, resolved once per
      * call. A new Contact gets exactly this value. An existing Contact keeps
      * the companies it already has and gains this one if it is missing, so a
      * buyer of both stores is never removed from the other store's company.
      *
-     * When the org has no such field, every method is a no-op.
+     * When the org has no such field, every method is a no-op. Built by
+     * resolveDriCompany / resolveDriCompanyOptional (Apex does not allow
+     * static methods on inner classes).
      */
     public class DriCompanyField {
         private Schema.DescribeFieldResult field;  // null: org has no such field
         private String value;                      // null: nothing to write
 
-        /** For Add user: a value is mandatory when the field exists, because the org requires it. */
-        public static DriCompanyField resolve(String configured) {
-            DriCompanyField r = resolveOptional(configured);
-            if (r.field != null && r.value == null) {
-                throw new AdminException(
-                    'The DRI company for this site is not configured on the Account Users component. ' +
-                    'Set it in Experience Builder before adding users.'
-                );
-            }
-            return r;
+        public DriCompanyField(Schema.DescribeFieldResult field, String value) {
+            this.field = field;
+            this.value = value;
         }
 
-        /** For Invite: an unconfigured site leaves the Contact's companies as they are. */
-        public static DriCompanyField resolveOptional(String configured) {
-            DriCompanyField r = new DriCompanyField();
-            Schema.SObjectField f = CONTACT_FIELDS.get(DRI_COMPANY_FIELD.toLowerCase());
-            if (f == null) {
-                return r;
-            }
-            r.field = f.getDescribe();
-            if (String.isBlank(configured)) {
-                return r;
-            }
-            if (r.field.getType() != Schema.DisplayType.MULTIPICKLIST
-                && r.field.getType() != Schema.DisplayType.PICKLIST) {
-                throw new AdminException('Contact field "' + r.field.getName() + '" is not a picklist field.');
-            }
-            if (!r.field.isAccessible() || !r.field.isUpdateable()) {
-                throw new AdminException(
-                    'You don\'t have permission to edit Contact field "' + r.field.getName() + '".'
-                );
-            }
-            String wanted = configured.trim();
-            for (Schema.PicklistEntry e : r.field.getPicklistValues()) {
-                if (e.isActive() && e.getValue().equalsIgnoreCase(wanted)) {
-                    r.value = e.getValue();   // canonical casing
-                    return r;
-                }
-            }
-            throw new AdminException(
-                'DRI company "' + wanted + '" is not an active value of Contact field "' +
-                r.field.getName() + '". Check the Account Users component in Experience Builder.'
-            );
+        public Boolean fieldExists() {
+            return field != null;
+        }
+
+        public Boolean hasValue() {
+            return value != null;
         }
 
         /** ", Associated_DRI_Companies__c" when the field exists, for the caller's SELECT. */
@@ -720,8 +735,7 @@ public without sharing class B2BAccountAdminService {
      * replaces the current one. Returns current itself when nothing changes.
      * O(n) in the number of selected values.
      */
-    @TestVisible
-    private static String withValue(String current, String value, Boolean multiSelect) {
+    public static String withValue(String current, String value, Boolean multiSelect) {
         if (String.isBlank(current)) {
             return value;
         }
