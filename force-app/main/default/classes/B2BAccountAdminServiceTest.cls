@@ -198,8 +198,11 @@ private class B2BAccountAdminServiceTest {
 
             Account a = B2BAccountAdminTestUtils.newAccount('Acme');
             Contact withUser = B2BAccountAdminTestUtils.newContact(a.Id, 'Dee', 'Dupe', false);
-            Contact spare = new Contact(AccountId = a.Id, FirstName = 'Dee', LastName = 'Dupe', Email = withUser.Email);
-            B2BAccountAdminTestUtils.insertAllowingDuplicates(spare);   // the org's duplicate rule would block this
+            // Same email on the same Account is the case under test. A different
+            // name keeps name-and-email matching rules from treating it as a
+            // duplicate; an org whose rule blocks it anyway can't have this case.
+            Contact spare = new Contact(AccountId = a.Id, FirstName = 'Sam', LastName = 'Spare', Email = withUser.Email);
+            if (!B2BAccountAdminTestUtils.tryInsertAllowingDuplicates(spare)) return;
             User u = B2BAccountAdminTestUtils.newCommunityUser(withUser.Id, 'dee1');
             if (u == null) return;
 

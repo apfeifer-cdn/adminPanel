@@ -82,16 +82,29 @@ public class B2BAccountAdminTestUtils {
         return cfg.statusField != null && cfg.approvedValue != null;
     }
 
-    /** Insert that bypasses blocking duplicate rules, for fixtures that need a duplicate on purpose. */
-    public static void insertAllowingDuplicates(SObject record) {
+    /**
+     * Insert for fixtures that need a duplicate on purpose. allowSave gets
+     * past duplicate rules whose action is Allow (alert only); a rule whose
+     * action is Block cannot be bypassed from Apex. Returns false when such a
+     * rule blocks the insert, so the caller can skip: the duplicate it wanted
+     * cannot exist in this org. Any other failure is thrown.
+     */
+    public static Boolean tryInsertAllowingDuplicates(SObject record) {
         fillRequiredFields(record);
         Database.DMLOptions dml = new Database.DMLOptions();
         dml.DuplicateRuleHeader.allowSave = true;
         dml.DuplicateRuleHeader.runAsCurrentUser = true;
         Database.SaveResult r = Database.insert(record, dml);
-        if (!r.isSuccess()) {
-            throw new DmlException(r.getErrors()[0].getMessage());
+        if (r.isSuccess()) {
+            return true;
         }
+        for (Database.Error e : r.getErrors()) {
+            if (e.getStatusCode() == StatusCode.DUPLICATES_DETECTED) {
+                System.debug(LoggingLevel.WARN, 'Duplicate rule blocked a test fixture: ' + e.getMessage());
+                return false;
+            }
+        }
+        throw new DmlException(r.getErrors()[0].getMessage());
     }
 
     public static String fieldOrFallback(String preferred, String fallback) {
