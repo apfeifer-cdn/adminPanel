@@ -22,6 +22,9 @@
             <property name="revokedValue" type="String" required="false" default=""
                 label="Revoked status value"
                 description="Picklist value written by Cancel invite and Deactivate. Leave blank to clear the status field."/>
+            <property name="driCompanyValue" type="String" required="false" datasource="CDN,DDT"
+                label="DRI company (this site)"
+                description="Value added to the Contact's Associated DRI Companies field by Add user and Invite: CDN on the Caps Direct site, DDT on the DRI DUCK site. Add user is refused until this is set. Existing companies on a Contact are kept."/>
             <property name="adminField" type="String" required="true" default="Is_Account_Admin__c"
                 label="Admin field"
                 description="Contact checkbox toggled by the Admin column. Note: the running user's own access to this panel is always checked against Is_Account_Admin__c."/>
@@ -51,6 +54,9 @@
             <property name="revokedValue" type="String" required="false" default=""
                 label="Revoked status value"
                 description="Picklist value written by Cancel invite and Deactivate. Leave blank to clear the status field."/>
+            <property name="driCompanyValue" type="String" required="false" datasource="CDN,DDT"
+                label="DRI company (this site)"
+                description="Value added to the Contact's Associated DRI Companies field by Add user and Invite: CDN on the Caps Direct site, DDT on the DRI DUCK site. Add user is refused until this is set. Existing companies on a Contact are kept."/>
             <property name="adminField" type="String" required="true" default="Is_Account_Admin__c"
                 label="Admin field"
                 description="Contact checkbox toggled by the Admin column. Note: the running user's own access to this panel is always checked against Is_Account_Admin__c."/>

@@ -12,6 +12,9 @@
  * are flattened into individual String parameters because LWR's Apex bridge
  * doesn't reliably deserialize nested Apex wrapper classes from JS objects.
  *
+ * driCompanyValue (this site's Associated_DRI_Companies__c value, CDN or DDT)
+ * is a Builder property too, sent only by Add user and Invite.
+ *
  * Server is the security gate; UI visibility is advisory only.
  */
 public with sharing class B2BAccountAdminController {
@@ -57,7 +60,8 @@ public with sharing class B2BAccountAdminController {
         Boolean grantAdmin,
         Boolean grantPurchase,
         Boolean grantAllOrders,
-        Boolean grantFinancial
+        Boolean grantFinancial,
+        String driCompanyValue
     ) {
         Id accountId = requireAdmin();
         B2BAccountAdminService.CreateContactPayload payload = new B2BAccountAdminService.CreateContactPayload();
@@ -68,11 +72,11 @@ public with sharing class B2BAccountAdminController {
         payload.grantPurchase  = grantPurchase;
         payload.grantAllOrders = grantAllOrders;
         payload.grantFinancial = grantFinancial;
+        B2BAccountAdminService.FieldConfig cfg =
+            config(adminField, purchaseField, allOrdersField, financialField, statusField, approvedValue, revokedValue);
+        cfg.driCompanyValue = driCompanyValue;
         try {
-            return B2BAccountAdminService.createContact(
-                accountId, payload,
-                config(adminField, purchaseField, allOrdersField, financialField, statusField, approvedValue, revokedValue)
-            );
+            return B2BAccountAdminService.createContact(accountId, payload, cfg);
         } catch (Exception e) {
             throw new AuraHandledException(e.getMessage());
         }
@@ -87,15 +91,16 @@ public with sharing class B2BAccountAdminController {
         String financialField,
         String statusField,
         String approvedValue,
-        String revokedValue
+        String revokedValue,
+        String driCompanyValue
     ) {
         Id accountId = requireAdmin();
+        B2BAccountAdminService.FieldConfig cfg =
+            config(adminField, purchaseField, allOrdersField, financialField, statusField, approvedValue, revokedValue);
+        cfg.driCompanyValue = driCompanyValue;
         try {
             B2BAccountAdminService.assertTargetOnCallerAccount(accountId, targetContactId);
-            B2BAccountAdminService.inviteExistingContact(
-                accountId, targetContactId,
-                config(adminField, purchaseField, allOrdersField, financialField, statusField, approvedValue, revokedValue)
-            );
+            B2BAccountAdminService.inviteExistingContact(accountId, targetContactId, cfg);
         } catch (Exception e) {
             throw new AuraHandledException(e.getMessage());
         }

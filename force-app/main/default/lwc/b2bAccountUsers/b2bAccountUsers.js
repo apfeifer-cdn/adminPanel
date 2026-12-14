@@ -34,6 +34,10 @@ export default class B2bAccountUsers extends LightningElement {
     @api statusField = 'Caps_Direct_Commerce_Status__c';
     @api approvedValue = 'Approved';
     @api revokedValue = '';
+    // This site's DRI company (Contact.Associated_DRI_Companies__c): CDN or
+    // DDT. Written by Add user and Invite. No default on purpose: a wrong
+    // company is worse than the server's "not configured" error.
+    @api driCompanyValue = '';
     // Financial access column. Off until the org's permission set sync for
     // Is_Finance_User__c is enabled, so admins don't flip a toggle that
     // does nothing yet.
@@ -229,7 +233,11 @@ export default class B2bAccountUsers extends LightningElement {
     async handleInvite(event) {
         const contactId = event.currentTarget.dataset.contactid;
         await this.run(
-            () => inviteExistingContact({ targetContactId: contactId, ...this.fieldParams }),
+            () => inviteExistingContact({
+                targetContactId: contactId,
+                ...this.fieldParams,
+                driCompanyValue: this.driCompanyValue
+            }),
             'Invite queued'
         );
     }

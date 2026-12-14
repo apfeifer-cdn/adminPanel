@@ -35,6 +35,17 @@ the `b2bAccountUsers` component, so each store's page points at its own fields:
 | Can Purchase field             | Places Orders - Caps Direct       | Places Orders - DRI DUCK Wholesale   |
 | Can See All Orders field       | `Can_View_All_Orders__c`          | `Can_View_All_Orders__c`             |
 | Financial Access field         | `Is_Finance_User__c`              | `Is_Finance_User__c`                 |
+| DRI company                    | `CDN`                             | `DDT`                                |
+
+**DRI company** fills the org's required multi-select
+`Contact.Associated_DRI_Companies__c`. It has no default on purpose: until it
+is set, **Add user** is refused with "The DRI company for this site is not
+configured", rather than tagging new buyers with the wrong company. **Add
+user** gives a new Contact exactly this value; **Add user** on an existing
+Contact and **Invite** add it to the Contact's companies and keep the others,
+so a buyer of both stores stays in both. Cancel invite and Deactivate never
+remove a company. The value is checked against the field's active picklist
+values on every call. In an org without the field, the setting is ignored.
 
 There is also a **Users per page** property (default 25). The table shows that
 many rows and a *Show more* button reveals the next page. Rows are ordered with
@@ -176,6 +187,19 @@ sf apex run test --tests B2BAccountAdminServiceTest --tests B2BAccountAdminContr
 After deploying, open each store's page in Experience Builder, select the
 **B2B Account Users** component, and set the status field and Can Purchase
 field for that site (see the table above).
+
+Tests do not depend on how the deploying user is set up. Inside each test
+(rolled back afterwards) `B2BAccountAdminTestUtils` gives the running user a
+role if they have none (Salesforce requires the Account owner to have a role
+before it creates a storefront User) and a test-only permission set,
+`B2B_Admin_Panel_Test_Access`, with Read/Edit on the panel's Contact fields;
+service tests run inside `System.runAs(B2BAccountAdminTestUtils.panelUser())`.
+Required custom Contact fields the org adds (such as
+`Associated_DRI_Companies__c`) are filled from the field's own picklist values.
+Storefront Users are created with the external profile whose license has a
+free seat and that existing storefront Users already use. If one still can't
+be created, the tests that need it skip, and the debug log has a line starting
+"Skipping community user creation in test" with the reason.
 
 Tests resolve the Can Purchase slot to `Places_Orders_Caps_Direct__c` and the
 status slot to `Caps_Direct_Commerce_Status__c` when those exist, and otherwise

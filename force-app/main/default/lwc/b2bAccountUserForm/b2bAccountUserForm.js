@@ -21,6 +21,7 @@ export default class B2bAccountUserForm extends LightningElement {
     @api statusField;
     @api approvedValue;
     @api revokedValue;
+    @api driCompanyValue;
     @api showFinancialAccess = false;
 
     @track firstName = '';
@@ -75,7 +76,8 @@ export default class B2bAccountUserForm extends LightningElement {
                 grantAdmin: null,        // granted from the row once Active
                 grantPurchase: this.grantPurchase,
                 grantAllOrders: this.grantAllOrders,
-                grantFinancial: null     // granted from the row once Active
+                grantFinancial: null,    // granted from the row once Active
+                driCompanyValue: this.driCompanyValue
             });
             this.dispatchEvent(new CustomEvent('created'));
         } catch (e) {

@@ -48,6 +48,14 @@ public without sharing class B2BAccountAdminService {
      */
     public static final String ADMIN_GATE_FIELD = 'Is_Account_Admin__c';
 
+    /**
+     * Multi-select picklist (CDN / DDT) recording which DRI companies a
+     * Contact belongs to. The org makes it required, so Add user must set it.
+     * Resolved by describe, never referenced statically, so the class still
+     * compiles in an org that does not have the field (it is then skipped).
+     */
+    public static final String DRI_COMPANY_FIELD = 'Associated_DRI_Companies__c';
+
     public static final String TOGGLE_ADMIN      = 'admin';
     public static final String TOGGLE_PURCHASE   = 'purchase';
     public static final String TOGGLE_ALL_ORDERS = 'allOrders';
@@ -67,6 +75,11 @@ public without sharing class B2BAccountAdminService {
         public String approvedValue;
         /** Picklist value written on Cancel invite / Deactivate. Blank clears the field. */
         public String revokedValue;
+        /**
+         * This site's value of Associated_DRI_Companies__c (CDN or DDT). Only
+         * Add user and Invite use it; every other action leaves it null.
+         */
+        public String driCompanyValue;
 
         /** Validates every field for read access and returns canonical names/values. */
         public FieldConfig validateForRead() {
@@ -78,6 +91,8 @@ public without sharing class B2BAccountAdminService {
             v.statusField    = B2BAccountAdminService.describeStatusField(statusField, false).getName();
             v.approvedValue  = B2BAccountAdminService.requireStatusValue(approvedValue, 'Approved status value');
             v.revokedValue   = String.isBlank(revokedValue) ? null : revokedValue.trim();
+            // Validated by resolveDriCompany where it is written.
+            v.driCompanyValue = String.isBlank(driCompanyValue) ? null : driCompanyValue.trim();
             return v;
         }
     }
@@ -289,6 +304,7 @@ public without sharing class B2BAccountAdminService {
         describeFlagField(cfg.allOrdersField, true);
         describeFlagField(cfg.financialField, true);
         describeStatusField(cfg.statusField,  true);
+        DriCompanyField dri = DriCompanyField.resolve(cfg.driCompanyValue);
 
         // If a Contact with this email already exists on the Account, reuse it
         // instead of inserting a duplicate. Accounts sometimes carry several
@@ -297,7 +313,7 @@ public without sharing class B2BAccountAdminService {
         // with it, so refuse and point at the row. Otherwise reuse the oldest.
         Contact existing;
         String existingSoql =
-            'SELECT Id, ' + cfg.statusField +
+            'SELECT Id, ' + cfg.statusField + dri.selectSuffix() +
             ' FROM Contact WHERE AccountId = :accountId AND Email = :emailValue ORDER BY CreatedDate';
         String emailValue = payload.email;
         List<Contact> matches = Database.query(existingSoql);
@@ -316,6 +332,11 @@ public without sharing class B2BAccountAdminService {
             : new Contact(Id = existing.Id);
         c.FirstName = payload.firstName;
         c.LastName  = payload.lastName;
+        if (existing == null) {
+            dri.applyToNew(c);
+        } else {
+            dri.applyToExisting(existing, c);
+        }
         upsert c;
 
         // (2) Approve for the site in its own transaction step.
@@ -344,7 +365,8 @@ public without sharing class B2BAccountAdminService {
             ' purchase=' + (payload.grantPurchase == true) +
             ' allOrders=' + (payload.grantAllOrders == true) +
             ' financial=' + (payload.grantFinancial == null ? 'untouched' : String.valueOf(payload.grantFinancial)) +
-            ' | ' + cfg.statusField + ' set to ' + cfg.approvedValue
+            ' | ' + cfg.statusField + ' set to ' + cfg.approvedValue +
+            dri.auditSuffix()
         );
         return c.Id;
     }
@@ -353,8 +375,10 @@ public without sharing class B2BAccountAdminService {
     public static void inviteExistingContact(Id accountId, Id contactId, FieldConfig config) {
         FieldConfig cfg = config.validateForRead();
         describeStatusField(cfg.statusField, true);
+        DriCompanyField dri = DriCompanyField.resolveOptional(cfg.driCompanyValue);
         List<Contact> found = Database.query(
-            'SELECT Id, Email, ' + cfg.statusField + ' FROM Contact WHERE Id = :contactId LIMIT 1'
+            'SELECT Id, Email, ' + cfg.statusField + dri.selectSuffix() +
+            ' FROM Contact WHERE Id = :contactId LIMIT 1'
         );
         if (found.isEmpty()) {
             throw new AdminException('Contact not found.');
@@ -365,14 +389,18 @@ public without sharing class B2BAccountAdminService {
         }
         assertNotAlreadyInvited(c, cfg);
 
+        // The company goes on in the same DML as the approval: the Contact
+        // must belong to this site's company before its user is provisioned.
         Contact approval = new Contact(Id = c.Id);
+        dri.applyToExisting(c, approval);
         approval.put(cfg.statusField, cfg.approvedValue);
         update approval;
 
         B2BAuditService.log(
             accountId, c.Id, null,
             B2BAuditService.ACTION_INVITE_USER,
-            'Invited ' + c.Email + ' | ' + cfg.statusField + ' set to ' + cfg.approvedValue
+            'Invited ' + c.Email + ' | ' + cfg.statusField + ' set to ' + cfg.approvedValue +
+            dri.auditSuffix()
         );
     }
 
@@ -597,6 +625,115 @@ public without sharing class B2BAccountAdminService {
             ORDER BY CreatedDate DESC
             LIMIT 100
         ];
+    }
+
+    // ---------- DRI company ----------
+
+    /**
+     * The site's value for Associated_DRI_Companies__c, resolved once per
+     * call. A new Contact gets exactly this value. An existing Contact keeps
+     * the companies it already has and gains this one if it is missing, so a
+     * buyer of both stores is never removed from the other store's company.
+     *
+     * When the org has no such field, every method is a no-op.
+     */
+    public class DriCompanyField {
+        private Schema.DescribeFieldResult field;  // null: org has no such field
+        private String value;                      // null: nothing to write
+
+        /** For Add user: a value is mandatory when the field exists, because the org requires it. */
+        public static DriCompanyField resolve(String configured) {
+            DriCompanyField r = resolveOptional(configured);
+            if (r.field != null && r.value == null) {
+                throw new AdminException(
+                    'The DRI company for this site is not configured on the Account Users component. ' +
+                    'Set it in Experience Builder before adding users.'
+                );
+            }
+            return r;
+        }
+
+        /** For Invite: an unconfigured site leaves the Contact's companies as they are. */
+        public static DriCompanyField resolveOptional(String configured) {
+            DriCompanyField r = new DriCompanyField();
+            Schema.SObjectField f = CONTACT_FIELDS.get(DRI_COMPANY_FIELD.toLowerCase());
+            if (f == null) {
+                return r;
+            }
+            r.field = f.getDescribe();
+            if (String.isBlank(configured)) {
+                return r;
+            }
+            if (r.field.getType() != Schema.DisplayType.MULTIPICKLIST
+                && r.field.getType() != Schema.DisplayType.PICKLIST) {
+                throw new AdminException('Contact field "' + r.field.getName() + '" is not a picklist field.');
+            }
+            if (!r.field.isAccessible() || !r.field.isUpdateable()) {
+                throw new AdminException(
+                    'You don\'t have permission to edit Contact field "' + r.field.getName() + '".'
+                );
+            }
+            String wanted = configured.trim();
+            for (Schema.PicklistEntry e : r.field.getPicklistValues()) {
+                if (e.isActive() && e.getValue().equalsIgnoreCase(wanted)) {
+                    r.value = e.getValue();   // canonical casing
+                    return r;
+                }
+            }
+            throw new AdminException(
+                'DRI company "' + wanted + '" is not an active value of Contact field "' +
+                r.field.getName() + '". Check the Account Users component in Experience Builder.'
+            );
+        }
+
+        /** ", Associated_DRI_Companies__c" when the field exists, for the caller's SELECT. */
+        public String selectSuffix() {
+            return field == null ? '' : ', ' + field.getName();
+        }
+
+        public void applyToNew(Contact target) {
+            if (value != null) {
+                target.put(field.getName(), value);
+            }
+        }
+
+        /** existing must have been queried with selectSuffix(). Writes only when the value is missing. */
+        public void applyToExisting(Contact existing, Contact target) {
+            if (value == null) {
+                return;
+            }
+            String current = (String) existing.get(field.getName());
+            String merged = withValue(current, value, field.getType() == Schema.DisplayType.MULTIPICKLIST);
+            if (merged != current) {
+                target.put(field.getName(), merged);
+            }
+        }
+
+        public String auditSuffix() {
+            return value == null ? '' : ' | ' + field.getName() + ' includes ' + value;
+        }
+    }
+
+    /**
+     * Adds value to a multi-select string ("CDN;DDT") unless already present,
+     * compared case-insensitively. For a single-select picklist the value
+     * replaces the current one. Returns current itself when nothing changes.
+     * O(n) in the number of selected values.
+     */
+    @TestVisible
+    private static String withValue(String current, String value, Boolean multiSelect) {
+        if (String.isBlank(current)) {
+            return value;
+        }
+        if (!multiSelect) {
+            return current.equalsIgnoreCase(value) ? current : value;
+        }
+        for (String part : current.split(';')) {
+            if (part.trim().equalsIgnoreCase(value)) {
+                return current;
+            }
+        }
+        return current + ';' + value;
     }
 
     // ---------- field helpers ----------

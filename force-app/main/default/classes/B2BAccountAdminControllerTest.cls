@@ -52,14 +52,14 @@ private class B2BAccountAdminControllerTest {
 
             B2BAccountAdminController.inviteExistingContact(buyerC.Id,
                 cfg.adminField, cfg.purchaseField, cfg.allOrdersField, cfg.financialField,
-                cfg.statusField, cfg.approvedValue, cfg.revokedValue);
+                cfg.statusField, cfg.approvedValue, cfg.revokedValue, cfg.driCompanyValue);
             System.assertEquals(true, B2BAccountAdminTestUtils.isApproved(buyerC.Id, cfg));
 
             Id newId = B2BAccountAdminController.createContact(
                 'Cara', 'Created', 'cara.created@example.invalid',
                 cfg.adminField, cfg.purchaseField, cfg.allOrdersField, cfg.financialField,
                 cfg.statusField, cfg.approvedValue, cfg.revokedValue,
-                false, true, false, false);
+                false, true, false, false, cfg.driCompanyValue);
             System.assertEquals(a.Id, [SELECT AccountId FROM Contact WHERE Id = :newId].AccountId);
             System.assertEquals(true, B2BAccountAdminTestUtils.isApproved(newId, cfg));
 
@@ -117,7 +117,7 @@ private class B2BAccountAdminControllerTest {
             try {
                 B2BAccountAdminController.inviteExistingContact(attackC.Id,
                     cfg.adminField, cfg.purchaseField, cfg.allOrdersField, cfg.financialField,
-                    cfg.statusField, cfg.approvedValue, cfg.revokedValue);
+                    cfg.statusField, cfg.approvedValue, cfg.revokedValue, cfg.driCompanyValue);
             } catch (AuraHandledException e) {
                 rejected++;
             }
@@ -280,7 +280,7 @@ private class B2BAccountAdminControllerTest {
                 B2BAccountAdminController.createContact('Early', 'Admin', 'early.c1@example.invalid',
                     p.cfg.adminField, p.cfg.purchaseField, p.cfg.allOrdersField, p.cfg.financialField,
                     p.cfg.statusField, p.cfg.approvedValue, p.cfg.revokedValue,
-                    true, false, false, null);
+                    true, false, false, null, p.cfg.driCompanyValue);
             } catch (AuraHandledException e) {
                 adminRejected = true;
             }

@@ -9,6 +9,13 @@
  * tests resolve each slot to a field that is guaranteed to exist (in this repo
  * or as a standard field) when the org doesn't have the per-site defaults
  * (Places_Orders_Caps_Direct__c / Caps_Direct_Commerce_Status__c).
+ *
+ * Tests grant themselves what they need instead of depending on how the
+ * deploying user is set up (see "Test access" below): field-level security on
+ * the panel's Contact fields through a permission set created inside the
+ * test, and a role for the Account owner, which Salesforce requires before it
+ * will create a storefront (community) User. All of it is rolled back with
+ * the test.
  */
 @IsTest
 public class B2BAccountAdminTestUtils {
@@ -36,6 +43,11 @@ public class B2BAccountAdminTestUtils {
         cfg.statusField   = statusField;
         cfg.approvedValue = values.isEmpty() ? null : values[0];
         cfg.revokedValue  = null;
+
+        // This site's DRI company: the first active value of the org's
+        // Associated_DRI_Companies__c, or null in an org without the field.
+        List<String> companies = activePicklistValues(B2BAccountAdminService.DRI_COMPANY_FIELD);
+        cfg.driCompanyValue = companies.isEmpty() ? null : companies[0];
         return cfg;
     }
 
@@ -116,16 +128,182 @@ public class B2BAccountAdminTestUtils {
         return (Boolean) c.get(field) == true;
     }
 
+    private static Profile communityProfileCache;
+    private static Boolean communityProfileResolved = false;
+
+    /**
+     * The external profile most likely to accept a new User in this org:
+     * among storefront profiles whose license has a free seat, the one most
+     * active storefront Users already have (it is known to work here), then
+     * any with a free seat, then any at all. Cached for the transaction.
+     */
     public static Profile findCommunityProfile() {
-        List<Profile> ps = [
-            SELECT Id, Name, UserType FROM Profile
+        if (communityProfileResolved) {
+            return communityProfileCache;
+        }
+        communityProfileResolved = true;
+
+        List<Profile> candidates = [
+            SELECT Id, Name, UserType, UserLicenseId FROM Profile
             WHERE UserType IN ('CspLitePortal','PowerCustomerSuccess','PowerPartner','CustomerSuccess')
-            LIMIT 1
+            ORDER BY Name
         ];
-        return ps.isEmpty() ? null : ps[0];
+        if (candidates.isEmpty()) {
+            return null;
+        }
+
+        Set<Id> licensesWithSeats = new Set<Id>();
+        for (UserLicense l : [SELECT Id, TotalLicenses, UsedLicenses FROM UserLicense]) {
+            if (l.TotalLicenses > l.UsedLicenses) {
+                licensesWithSeats.add(l.Id);
+            }
+        }
+        Map<Id, Integer> activeUsersByProfile = new Map<Id, Integer>();
+        for (AggregateResult r : [
+            SELECT ProfileId pid, COUNT(Id) n FROM User
+            WHERE IsActive = true AND ContactId != null
+            GROUP BY ProfileId
+        ]) {
+            activeUsersByProfile.put((Id) r.get('pid'), (Integer) r.get('n'));
+        }
+
+        Profile best;
+        Integer bestScore = -1;
+        for (Profile p : candidates) {
+            Integer score = 0;
+            if (licensesWithSeats.contains(p.UserLicenseId)) {
+                score += 1000000;
+            }
+            if (activeUsersByProfile.containsKey(p.Id)) {
+                score += Math.min(activeUsersByProfile.get(p.Id), 999999);
+            }
+            if (score > bestScore) {
+                best = p;
+                bestScore = score;
+            }
+        }
+        communityProfileCache = best;
+        return best;
+    }
+
+    // ---------- test access ----------
+
+    /** API name of the permission set the tests create for themselves. */
+    public static final String PANEL_TEST_PERMSET = 'B2B_Admin_Panel_Test_Access';
+
+    /**
+     * Contact fields the panel reads and writes in tests. Fields the org does
+     * not have, and fields FLS does not apply to (required or formula fields,
+     * Salutation), are skipped when the permission set is built.
+     */
+    private static final List<String> PANEL_TEST_FIELDS = new List<String>{
+        'Is_Account_Admin__c', 'Can_View_All_Orders__c', 'Is_Finance_User__c',
+        'Places_Orders_Caps_Direct__c', 'Caps_Direct_Commerce_Status__c',
+        'LeadSource', 'Salutation', B2BAccountAdminService.DRI_COMPANY_FIELD
+    };
+
+    private static Id panelUserId;
+    private static Id panelPermSetId;
+
+    /**
+     * The user to run panel tests as: the user running the tests, after
+     * giving them (inside the test only, rolled back afterwards) a role and
+     * the test permission set. Use it as System.runAs(panelUser()) { ... }:
+     * field access granted during a test applies inside a runAs block.
+     *
+     * Reusing the running user consumes no extra Salesforce license seat.
+     * If the role or the permission set cannot be created, the tests run
+     * with whatever access the user already has and skip as before.
+     */
+    public static User panelUser() {
+        if (panelUserId == null) {
+            panelUserId = UserInfo.getUserId();
+            System.runAs(new User(Id = panelUserId)) {
+                ensureRole(panelUserId);
+                grantPanelFieldAccess(panelUserId);
+            }
+        }
+        return new User(Id = panelUserId);
+    }
+
+    /**
+     * A storefront User can only be created on an Account whose owner has a
+     * role. Gives the user a test role if they have none.
+     */
+    private static void ensureRole(Id userId) {
+        User u = [SELECT Id, UserRoleId FROM User WHERE Id = :userId LIMIT 1];
+        if (u.UserRoleId != null) {
+            return;
+        }
+        try {
+            UserRole role = new UserRole(
+                Name = 'B2B Panel Test Owner',
+                DeveloperName = 'B2B_Panel_Test_Owner_' + String.valueOf(Crypto.getRandomInteger()).replace('-', 'n')
+            );
+            insert role;
+            update new User(Id = userId, UserRoleId = role.Id);
+        } catch (DmlException e) {
+            System.debug(LoggingLevel.WARN, 'Could not give the test user a role: ' + e.getMessage());
+        }
+    }
+
+    /**
+     * Assigns the test permission set (Read on Account, Read/Edit on Contact,
+     * Read/Edit on the panel's Contact fields) to the user, creating it on
+     * first use. Failures are logged, not thrown: a storefront license may
+     * not allow every permission, and those tests then skip as before.
+     * Must run inside System.runAs (setup-object DML).
+     */
+    public static void grantPanelFieldAccess(Id userId) {
+        try {
+            if (panelPermSetId == null) {
+                PermissionSet ps = new PermissionSet(
+                    Name = PANEL_TEST_PERMSET,
+                    Label = 'B2B Admin Panel Test Access'
+                );
+                insert ps;
+                panelPermSetId = ps.Id;
+                logFailures('object permission', Database.insert(new List<ObjectPermissions>{
+                    new ObjectPermissions(ParentId = ps.Id, SobjectType = 'Account', PermissionsRead = true),
+                    new ObjectPermissions(ParentId = ps.Id, SobjectType = 'Contact',
+                        PermissionsRead = true, PermissionsEdit = true)
+                }, false));
+                Map<String, Schema.SObjectField> fields = Schema.SObjectType.Contact.fields.getMap();
+                List<FieldPermissions> fps = new List<FieldPermissions>();
+                for (String name : PANEL_TEST_FIELDS) {
+                    Schema.SObjectField f = fields.get(name.toLowerCase());
+                    if (f == null) continue;
+                    Schema.DescribeFieldResult d = f.getDescribe();
+                    if (!d.isPermissionable() || d.isCalculated()) continue;
+                    fps.add(new FieldPermissions(
+                        ParentId = ps.Id, SobjectType = 'Contact', Field = 'Contact.' + d.getName(),
+                        PermissionsRead = true, PermissionsEdit = true
+                    ));
+                }
+                logFailures('field permission', Database.insert(fps, false));
+            }
+            logFailures('permission set assignment', Database.insert(
+                new List<PermissionSetAssignment>{
+                    new PermissionSetAssignment(AssigneeId = userId, PermissionSetId = panelPermSetId)
+                }, false));
+        } catch (DmlException e) {
+            System.debug(LoggingLevel.WARN, 'Could not grant test field access: ' + e.getMessage());
+        }
+    }
+
+    private static void logFailures(String what, List<Database.SaveResult> results) {
+        for (Database.SaveResult r : results) {
+            if (!r.isSuccess()) {
+                System.debug(LoggingLevel.WARN,
+                    'Test ' + what + ' not created: ' + r.getErrors()[0].getMessage());
+            }
+        }
     }
 
     public static Account newAccount(String name) {
+        // The owner (the running user) needs a role for storefront Users to
+        // be created on this Account.
+        panelUser();
         Account a = new Account(Name = name);
         fillRequiredFields(a);
         insert a;
@@ -304,18 +482,25 @@ public class B2BAccountAdminTestUtils {
             LanguageLocaleKey = 'en_US',
             IsActive          = true
         );
-        try {
-            insert u;
-            return u;
-        } catch (DmlException e) {
-            // Common when the org hasn't enabled "Allow using standard
-            // external profiles for self-registration, user creation and
-            // login" under Digital Experiences > Settings. Treat as a soft
-            // skip so tests pass regardless of org config.
-            System.debug(LoggingLevel.WARN,
-                'Skipping community user creation in test: ' + e.getMessage());
-            return null;
+        // User is a setup object: insert it in its own runAs block so it
+        // never collides with the caller's Contact DML (MIXED_DML_OPERATION).
+        Boolean created = false;
+        System.runAs(new User(Id = UserInfo.getUserId())) {
+            try {
+                insert u;
+                created = true;
+                grantPanelFieldAccess(u.Id);
+            } catch (DmlException e) {
+                // Common causes: the org hasn't enabled "Allow using standard
+                // external profiles for self-registration, user creation and
+                // login" (Digital Experiences > Settings), or the profile's
+                // license has no free seat. Treat as a soft skip so tests
+                // pass regardless of org config; the reason is in the log.
+                System.debug(LoggingLevel.ERROR,
+                    'Skipping community user creation in test (profile ' + p.Name + '): ' + e.getMessage());
+            }
         }
+        return created ? u : null;
     }
 
     public static void assignPermSet(Id userId, String apiName) {
