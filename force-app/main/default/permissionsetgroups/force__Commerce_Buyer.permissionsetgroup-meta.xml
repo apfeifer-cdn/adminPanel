@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PermissionSetGroup xmlns="http://soap.sforce.com/2006/04/metadata">
+    <hasActivationRequired>false</hasActivationRequired>
+    <label>Commerce_Buyer</label>
+    <permissionSets>Artifi__Artifi_Personalization</permissionSets>
+    <permissionSets>B2B_Commerce</permissionSets>
+    <permissionSets>Checkout_Tax_Exemption</permissionSets>
+    <permissionSets>DDT_Product_Card_Access</permissionSets>
+    <permissionSets>DDT_Support_Forms</permissionSets>
+    <permissionSets>force__AuthenticatedPayer</permissionSets>
+    <permissionSets>force__B2BBuyer</permissionSets>
+    <status>Updated</status>
+</PermissionSetGroup>

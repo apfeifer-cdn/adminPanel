@@ -1,0 +1,63 @@
+<template>
+    <section role="dialog" tabindex="-1" class="slds-modal slds-fade-in-open">
+        <div class="slds-modal__container">
+            <header class="slds-modal__header">
+                <h2 class="slds-text-heading_medium">Add user</h2>
+            </header>
+            <div class="slds-modal__content slds-p-around_medium">
+                <template if:true={errorMessage}>
+                    <div class="slds-notify slds-notify_alert slds-theme_alert-texture slds-theme_error slds-m-bottom_small" role="alert">
+                        <span class="slds-assistive-text">Error</span>
+                        <h2>{errorMessage}</h2>
+                    </div>
+                </template>
+                <lightning-input label="First name" required
+                    value={firstName} onchange={handleFirstName}>
+                </lightning-input>
+                <lightning-input label="Last name" required
+                    value={lastName} onchange={handleLastName}>
+                </lightning-input>
+                <lightning-input label="Email" type="email" required
+                    value={email} onchange={handleEmail}>
+                </lightning-input>
+
+                <div class="slds-m-top_medium">
+                    <label class="slds-form-element__label">Can make purchases</label>
+                    <label class="slds-checkbox_toggle slds-grid">
+                        <span class="slds-assistive-text">Can make purchases</span>
+                        <input type="checkbox" checked={grantPurchase}
+                            onchange={handleGrantPurchase} />
+                        <span class="slds-checkbox_faux_container">
+                            <span class="slds-checkbox_faux"></span>
+                            <span class="slds-checkbox_on">Yes</span>
+                            <span class="slds-checkbox_off">No</span>
+                        </span>
+                    </label>
+                </div>
+                <div class="slds-m-top_medium">
+                    <label class="slds-form-element__label">Can see all account orders</label>
+                    <label class="slds-checkbox_toggle slds-grid">
+                        <span class="slds-assistive-text">Can see all account orders</span>
+                        <input type="checkbox" checked={grantAllOrders}
+                            onchange={handleGrantAllOrders} />
+                        <span class="slds-checkbox_faux_container">
+                            <span class="slds-checkbox_faux"></span>
+                            <span class="slds-checkbox_on">Yes</span>
+                            <span class="slds-checkbox_off">No</span>
+                        </span>
+                    </label>
+                </div>
+                <p class="slds-m-top_medium slds-text-body_small slds-text-color_weak">
+                    Admin and financial access are granted from the user’s row once they are Active.
+                </p>
+            </div>
+            <footer class="slds-modal__footer">
+                <lightning-button label="Cancel" onclick={cancel} disabled={submitting}></lightning-button>
+                <lightning-button label="Add &amp; invite" variant="brand"
+                    onclick={submit} disabled={submitting} class="slds-m-left_small">
+                </lightning-button>
+            </footer>
+        </div>
+    </section>
+    <div class="slds-backdrop slds-backdrop_open"></div>
+</template>

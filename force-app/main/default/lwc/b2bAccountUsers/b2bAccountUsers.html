@@ -1,0 +1,232 @@
+<template>
+    <lightning-card>
+        <div slot="title" class="slds-grid slds-grid_vertical-align-center">
+            <span class="red-icon slds-m-right_x-small">
+                <lightning-icon icon-name="utility:user" size="small" variant="inverse"></lightning-icon>
+            </span>
+            <span class="slds-text-heading_medium">Manage Users</span>
+        </div>
+        <div slot="actions">
+            <lightning-button
+                label="Add user"
+                variant="brand"
+                onclick={openForm}
+                disabled={loading}>
+            </lightning-button>
+        </div>
+
+        <template if:true={loading}>
+            <lightning-spinner alternative-text="Loading" size="small"></lightning-spinner>
+        </template>
+
+        <template if:true={errorMessage}>
+            <div class="slds-p-horizontal_medium slds-p-bottom_small">
+                <div class="slds-notify slds-notify_alert slds-theme_alert-texture slds-theme_error" role="alert">
+                    <span class="slds-assistive-text">Error</span>
+                    <h2>{errorMessage}</h2>
+                </div>
+            </div>
+        </template>
+
+        <template if:true={noticeMessage}>
+            <div class="slds-p-horizontal_medium slds-p-bottom_small">
+                <div class="slds-notify slds-notify_alert slds-theme_alert-texture slds-theme_success" role="status">
+                    <span class="slds-assistive-text">Success</span>
+                    <h2>{noticeMessage}</h2>
+                </div>
+            </div>
+        </template>
+
+        <div class="slds-p-horizontal_medium">
+            <table class="slds-table slds-table_bordered slds-table_cell-buffer">
+                <thead>
+                    <tr class="slds-line-height_reset">
+                        <th>Name</th>
+                        <th>Email</th>
+                        <th>Status</th>
+                        <th>Admin</th>
+                        <th>Can purchase</th>
+                        <th>See all orders</th>
+                        <template if:true={financialVisible}>
+                            <th>Financial access</th>
+                        </template>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <template for:each={visibleRows} for:item="r">
+                        <tr key={r.contactId} class={r.rowClass}>
+                            <td>{r.firstName} {r.lastName}</td>
+                            <td>
+                                <template if:true={r.email}>{r.email}</template>
+                                <template if:false={r.email}>
+                                    <lightning-button
+                                        label="Add email"
+                                        variant="base"
+                                        icon-name="utility:add"
+                                        data-contactid={r.contactId}
+                                        onclick={startAddEmail}>
+                                    </lightning-button>
+                                </template>
+                            </td>
+                            <td>{r.statusLabel}</td>
+                            <td>
+                                <label class="slds-checkbox_toggle slds-grid">
+                                    <span class="slds-assistive-text">Admin</span>
+                                    <input
+                                        type="checkbox"
+                                        checked={r.isAccountAdmin}
+                                        disabled={r.adminToggleDisabled}
+                                        data-contactid={r.contactId}
+                                        data-key="admin"
+                                        onchange={handleToggle} />
+                                    <span class="slds-checkbox_faux_container" aria-live="assertive">
+                                        <span class="slds-checkbox_faux"></span>
+                                        <span class="slds-checkbox_on">Admin</span>
+                                        <span class="slds-checkbox_off">Buyer</span>
+                                    </span>
+                                </label>
+                            </td>
+                            <td>
+                                <label class="slds-checkbox_toggle slds-grid">
+                                    <span class="slds-assistive-text">Can purchase</span>
+                                    <input
+                                        type="checkbox"
+                                        checked={r.canPurchase}
+                                        disabled={r.togglesDisabled}
+                                        data-contactid={r.contactId}
+                                        data-key="purchase"
+                                        onchange={handleToggle} />
+                                    <span class="slds-checkbox_faux_container" aria-live="assertive">
+                                        <span class="slds-checkbox_faux"></span>
+                                        <span class="slds-checkbox_on">Yes</span>
+                                        <span class="slds-checkbox_off">No</span>
+                                    </span>
+                                </label>
+                            </td>
+                            <td>
+                                <label class="slds-checkbox_toggle slds-grid">
+                                    <span class="slds-assistive-text">See all orders</span>
+                                    <input
+                                        type="checkbox"
+                                        checked={r.canViewAllOrders}
+                                        disabled={r.togglesDisabled}
+                                        data-contactid={r.contactId}
+                                        data-key="allOrders"
+                                        onchange={handleToggle} />
+                                    <span class="slds-checkbox_faux_container" aria-live="assertive">
+                                        <span class="slds-checkbox_faux"></span>
+                                        <span class="slds-checkbox_on">Yes</span>
+                                        <span class="slds-checkbox_off">No</span>
+                                    </span>
+                                </label>
+                            </td>
+                            <template if:true={financialVisible}>
+                            <td>
+                                <label class="slds-checkbox_toggle slds-grid">
+                                    <span class="slds-assistive-text">Financial access</span>
+                                    <input
+                                        type="checkbox"
+                                        checked={r.hasFinancialAccess}
+                                        disabled={r.togglesDisabled}
+                                        data-contactid={r.contactId}
+                                        data-key="financial"
+                                        onchange={handleToggle} />
+                                    <span class="slds-checkbox_faux_container" aria-live="assertive">
+                                        <span class="slds-checkbox_faux"></span>
+                                        <span class="slds-checkbox_on">Yes</span>
+                                        <span class="slds-checkbox_off">No</span>
+                                    </span>
+                                </label>
+                            </td>
+                            </template>
+                            <td>
+                                <template if:true={r.showSelfRestrictedActions}>
+                                    <lightning-button-menu alternative-text="Actions" variant="border-filled">
+                                        <lightning-menu-item value="reset" label="Reset password"
+                                            data-userid={r.userId} onclick={handleResetPassword}></lightning-menu-item>
+                                        <lightning-menu-item value="deactivate" label="Deactivate"
+                                            data-userid={r.userId} onclick={handleDeactivate}></lightning-menu-item>
+                                    </lightning-button-menu>
+                                </template>
+                                <template if:true={r.isSelf}>
+                                    <span class="slds-text-color_weak">(this is you)</span>
+                                </template>
+                                <template if:true={r.isInactiveUser}>
+                                    <lightning-button label="Reactivate"
+                                        data-userid={r.userId}
+                                        onclick={handleReactivate}></lightning-button>
+                                </template>
+                                <template if:true={r.invitePending}>
+                                    <lightning-button label="Cancel invite" variant="base"
+                                        data-contactid={r.contactId}
+                                        onclick={handleCancelInvite}></lightning-button>
+                                </template>
+                                <template if:true={r.needsInvite}>
+                                    <lightning-button label="Invite" variant="brand"
+                                        disabled={r.inviteDisabled}
+                                        data-contactid={r.contactId}
+                                        onclick={handleInvite}></lightning-button>
+                                </template>
+                            </td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+            <div class="slds-grid slds-grid_align-spread slds-grid_vertical-align-center slds-p-vertical_small">
+                <span class="slds-text-body_small slds-text-color_weak">{countLabel}</span>
+                <template if:true={hasMore}>
+                    <lightning-button
+                        label={showMoreLabel}
+                        variant="neutral"
+                        onclick={showMore}
+                        disabled={loading}>
+                    </lightning-button>
+                </template>
+            </div>
+        </div>
+
+        <template if:true={emailModalContactId}>
+            <section role="dialog" tabindex="-1" class="slds-modal slds-fade-in-open">
+                <div class="slds-modal__container">
+                    <header class="slds-modal__header">
+                        <h2 class="slds-text-heading_medium">Add email</h2>
+                    </header>
+                    <div class="slds-modal__content slds-p-around_medium">
+                        <p class="slds-m-bottom_small">Enter an email address for {emailModalName}. It is saved to their contact record.</p>
+                        <lightning-input
+                            type="email"
+                            label="Email"
+                            required
+                            value={emailModalValue}
+                            onchange={handleEmailModalInput}>
+                        </lightning-input>
+                    </div>
+                    <footer class="slds-modal__footer">
+                        <lightning-button label="Cancel" onclick={cancelEmailModal}
+                            disabled={emailModalSaving}></lightning-button>
+                        <lightning-button label="Save" variant="brand"
+                            onclick={submitEmailModal} disabled={emailModalSaving}
+                            class="slds-m-left_small"></lightning-button>
+                    </footer>
+                </div>
+            </section>
+            <div class="slds-backdrop slds-backdrop_open"></div>
+        </template>
+
+        <template if:true={showForm}>
+            <c-b2b-account-user-form
+                admin-field={adminField}
+                purchase-field={purchaseField}
+                all-orders-field={allOrdersField}
+                financial-field={financialField}
+                status-field={statusField}
+                approved-value={approvedValue}
+                revoked-value={revokedValue}
+                show-financial-access={financialVisible}
+                oncreated={onContactCreated}
+                oncancel={closeForm}>
+            </c-b2b-account-user-form>
+        </template>
+    </lightning-card>
+</template>

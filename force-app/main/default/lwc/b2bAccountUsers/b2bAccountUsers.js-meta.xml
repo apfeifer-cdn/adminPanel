@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<LightningComponentBundle xmlns="http://soap.sforce.com/2006/04/metadata">
+    <apiVersion>62.0</apiVersion>
+    <isExposed>true</isExposed>
+    <masterLabel>B2B Account Users</masterLabel>
+    <description>Admin panel that manages buyer access on the caller's Account at the Contact level: per-site commerce approval (which provisions the storefront user) and checkbox permission flags that org automation reacts to.</description>
+    <targets>
+        <target>lightning__AppPage</target>
+        <target>lightning__RecordPage</target>
+        <target>lightning__HomePage</target>
+        <target>lightningCommunity__Page</target>
+        <target>lightningCommunity__Default</target>
+    </targets>
+    <targetConfigs>
+        <targetConfig targets="lightningCommunity__Default">
+            <property name="statusField" type="String" required="true" default="Caps_Direct_Commerce_Status__c"
+                label="Commerce status field (this site)"
+                description="Contact picklist the ContactTrigger watches to create storefront users for this site: Caps_Direct_Commerce_Status__c on the Caps Direct site, DRI_DUCK_Commerce_Status__c on the DRI DUCK site."/>
+            <property name="approvedValue" type="String" required="true" default="Approved"
+                label="Approved status value"
+                description="Picklist value written by Invite / Add user / Reactivate. Must be the value the trigger treats as approved."/>
+            <property name="revokedValue" type="String" required="false" default=""
+                label="Revoked status value"
+                description="Picklist value written by Cancel invite and Deactivate. Leave blank to clear the status field."/>
+            <property name="adminField" type="String" required="true" default="Is_Account_Admin__c"
+                label="Admin field"
+                description="Contact checkbox toggled by the Admin column. Note: the running user's own access to this panel is always checked against Is_Account_Admin__c."/>
+            <property name="purchaseField" type="String" required="true" default="Places_Orders_Caps_Direct__c"
+                label="Can Purchase field (this site)"
+                description="Per-site Contact checkbox toggled by the Can purchase column: Places Orders - Caps Direct on the Caps Direct site, Places Orders - DRI DUCK Wholesale on the DRI DUCK site."/>
+            <property name="allOrdersField" type="String" required="true" default="Can_View_All_Orders__c"
+                label="Can See All Orders field"
+                description="Contact checkbox toggled by the See all orders column."/>
+            <property name="financialField" type="String" required="true" default="Is_Finance_User__c"
+                label="Financial Access field"
+                description="Contact checkbox toggled by the Financial access column."/>
+            <property name="showFinancialAccess" type="Boolean" default="false"
+                label="Show Financial Access column"
+                description="Turn on once the permission set sync for the Financial Access field is live. While off, the column and the Add user toggle are hidden and the field is never written."/>
+            <property name="pageSize" type="Integer" required="false" default="25" min="1" max="500"
+                label="Users per page"
+                description="How many rows to show before the Show more button. Active users always sort first, then everyone else by most recently modified."/>
+        </targetConfig>
+        <targetConfig targets="lightning__AppPage,lightning__RecordPage,lightning__HomePage">
+            <property name="statusField" type="String" required="true" default="Caps_Direct_Commerce_Status__c"
+                label="Commerce status field (this site)"
+                description="Contact picklist the ContactTrigger watches to create storefront users for this site: Caps_Direct_Commerce_Status__c on the Caps Direct site, DRI_DUCK_Commerce_Status__c on the DRI DUCK site."/>
+            <property name="approvedValue" type="String" required="true" default="Approved"
+                label="Approved status value"
+                description="Picklist value written by Invite / Add user / Reactivate. Must be the value the trigger treats as approved."/>
+            <property name="revokedValue" type="String" required="false" default=""
+                label="Revoked status value"
+                description="Picklist value written by Cancel invite and Deactivate. Leave blank to clear the status field."/>
+            <property name="adminField" type="String" required="true" default="Is_Account_Admin__c"
+                label="Admin field"
+                description="Contact checkbox toggled by the Admin column. Note: the running user's own access to this panel is always checked against Is_Account_Admin__c."/>
+            <property name="purchaseField" type="String" required="true" default="Places_Orders_Caps_Direct__c"
+                label="Can Purchase field (this site)"
+                description="Per-site Contact checkbox toggled by the Can purchase column: Places Orders - Caps Direct on the Caps Direct site, Places Orders - DRI DUCK Wholesale on the DRI DUCK site."/>
+            <property name="allOrdersField" type="String" required="true" default="Can_View_All_Orders__c"
+                label="Can See All Orders field"
+                description="Contact checkbox toggled by the See all orders column."/>
+            <property name="financialField" type="String" required="true" default="Is_Finance_User__c"
+                label="Financial Access field"
+                description="Contact checkbox toggled by the Financial access column."/>
+            <property name="showFinancialAccess" type="Boolean" default="false"
+                label="Show Financial Access column"
+                description="Turn on once the permission set sync for the Financial Access field is live. While off, the column and the Add user toggle are hidden and the field is never written."/>
+            <property name="pageSize" type="Integer" required="false" default="25" min="1" max="500"
+                label="Users per page"
+                description="How many rows to show before the Show more button. Active users always sort first, then everyone else by most recently modified."/>
+        </targetConfig>
+    </targetConfigs>
+</LightningComponentBundle>

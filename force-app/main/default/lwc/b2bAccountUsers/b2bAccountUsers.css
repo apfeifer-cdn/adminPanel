@@ -1,0 +1,44 @@
+.red-icon {
+    background-color: #ba0517;
+    padding: 0.35rem;
+    border-radius: 0.25rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    --slds-c-icon-color-foreground: #ffffff;
+    --slds-c-icon-color-foreground-default: #ffffff;
+    --sds-c-icon-color-foreground: #ffffff;
+    --sds-c-icon-color-foreground-default: #ffffff;
+}
+
+.red-icon lightning-icon,
+.red-icon svg {
+    fill: #ffffff;
+    color: #ffffff;
+}
+
+/* Disabled state for the native SLDS toggle so read-only rows read correctly */
+.slds-checkbox_toggle input:disabled ~ .slds-checkbox_faux_container {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+.slds-checkbox_toggle input:disabled {
+    cursor: not-allowed;
+}
+
+/* A disabled toggle that is ON must read as grey, not brand red, so a
+   not-yet-active contact's stored default (e.g. Can purchase = true) is
+   clearly not an active permission. */
+.slds-checkbox_toggle input:disabled ~ .slds-checkbox_faux_container .slds-checkbox_faux,
+.slds-checkbox_toggle input:disabled:checked ~ .slds-checkbox_faux_container .slds-checkbox_faux {
+    background-color: #c9c9c9;
+    border-color: #c9c9c9;
+}
+.slds-checkbox_toggle input:disabled:checked ~ .slds-checkbox_faux_container .slds-checkbox_faux:after {
+    border-color: #ffffff;
+}
+.slds-checkbox_toggle input:disabled ~ .slds-checkbox_faux_container .slds-checkbox_on,
+.slds-checkbox_toggle input:disabled ~ .slds-checkbox_faux_container .slds-checkbox_off {
+    color: #706e6b;
+}

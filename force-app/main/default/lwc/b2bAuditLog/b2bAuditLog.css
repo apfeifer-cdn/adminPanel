@@ -1,0 +1,19 @@
+.red-icon {
+    background-color: #ba0517;
+    padding: 0.35rem;
+    border-radius: 0.25rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    --slds-c-icon-color-foreground: #ffffff;
+    --slds-c-icon-color-foreground-default: #ffffff;
+    --sds-c-icon-color-foreground: #ffffff;
+    --sds-c-icon-color-foreground-default: #ffffff;
+}
+
+.red-icon lightning-icon,
+.red-icon svg {
+    fill: #ffffff;
+    color: #ffffff;
+}
