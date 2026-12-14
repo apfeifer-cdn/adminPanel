@@ -39,8 +39,7 @@ private class FinancialAccessSyncAsyncTest {
             Is_Finance_User__c  = isFinance,
             Is_Account_Admin__c = isAdmin
         );
-        insert c;
-        return c;
+        return B2BAccountAdminTestUtils.insertContact(c);
     }
 
     /** A community User for the Contact, or null when the org can't create one. */

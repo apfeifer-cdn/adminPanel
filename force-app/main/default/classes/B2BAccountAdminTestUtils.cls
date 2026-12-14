@@ -72,6 +72,7 @@ public class B2BAccountAdminTestUtils {
 
     /** Insert that bypasses blocking duplicate rules, for fixtures that need a duplicate on purpose. */
     public static void insertAllowingDuplicates(SObject record) {
+        fillRequiredFields(record);
         Database.DMLOptions dml = new Database.DMLOptions();
         dml.DuplicateRuleHeader.allowSave = true;
         dml.DuplicateRuleHeader.runAsCurrentUser = true;
@@ -126,6 +127,7 @@ public class B2BAccountAdminTestUtils {
 
     public static Account newAccount(String name) {
         Account a = new Account(Name = name);
+        fillRequiredFields(a);
         insert a;
         return a;
     }
@@ -138,8 +140,139 @@ public class B2BAccountAdminTestUtils {
             Email     = (firstName + '.' + lastName + '@example.invalid').toLowerCase(),
             Is_Account_Admin__c = isAdmin
         );
+        return insertContact(c);
+    }
+
+    /** Inserts a Contact after filling any custom fields the org marks as required. */
+    public static Contact insertContact(Contact c) {
+        fillRequiredFields(c);
         insert c;
         return c;
+    }
+
+    /*
+     * Org-required custom fields.
+     *
+     * The target org can make custom fields required at the field level
+     * (for example Contact.Associated_DRI_Companies__c) that this repo does not
+     * own. Field-level required fields are enforced on every DML, including
+     * DML in tests, so fixtures that only set the panel's own fields fail with
+     * REQUIRED_FIELD_MISSING. Rather than hard-coding a field name that only
+     * exists in one org (which would not compile in an org without it), the
+     * fixtures discover required custom fields by describe and fill each empty
+     * one with a valid sample value for its type.
+     *
+     * Required fields per object are cached for the transaction: the describe
+     * scan is O(F) over the object's fields once, then O(R) per record for the
+     * R required fields.
+     */
+    private static Map<Schema.SObjectType, List<Schema.DescribeFieldResult>> requiredFieldCache =
+        new Map<Schema.SObjectType, List<Schema.DescribeFieldResult>>();
+
+    /** Custom fields that must have a value on insert and that the database will not default. */
+    public static List<Schema.DescribeFieldResult> requiredCustomFields(Schema.SObjectType objectType) {
+        List<Schema.DescribeFieldResult> cached = requiredFieldCache.get(objectType);
+        if (cached != null) {
+            return cached;
+        }
+        List<Schema.DescribeFieldResult> required = new List<Schema.DescribeFieldResult>();
+        for (Schema.SObjectField f : objectType.getDescribe().fields.getMap().values()) {
+            Schema.DescribeFieldResult d = f.getDescribe();
+            if (d.isCustom() && !d.isNillable() && !d.isDefaultedOnCreate()
+                && !d.isCalculated() && !d.isAutoNumber()) {
+                required.add(d);
+            }
+        }
+        requiredFieldCache.put(objectType, required);
+        return required;
+    }
+
+    /**
+     * Fills every empty required custom field on the record with a sample
+     * value. Fields the caller already set are left alone. A field whose type
+     * has no safe generic value (a lookup to an object other than Account or
+     * User, for example) is left empty, so the insert fails with the org's
+     * own REQUIRED_FIELD_MISSING message naming the field.
+     */
+    public static void fillRequiredFields(SObject record) {
+        if (record == null) {
+            return;
+        }
+        for (Schema.DescribeFieldResult d : requiredCustomFields(record.getSObjectType())) {
+            if (record.get(d.getName()) != null) {
+                continue;
+            }
+            Object value = sampleValue(d);
+            if (value != null) {
+                record.put(d.getName(), value);
+            }
+        }
+    }
+
+    /** Stops a required Account-to-Account lookup from building fixtures forever. */
+    private static Boolean buildingAccountFixture = false;
+
+    private static Object sampleValue(Schema.DescribeFieldResult d) {
+        switch on d.getType() {
+            when PICKLIST, MULTIPICKLIST {
+                for (Schema.PicklistEntry e : d.getPicklistValues()) {
+                    if (e.isActive()) {
+                        return e.getValue();
+                    }
+                }
+                return null;
+            }
+            when STRING, TEXTAREA, PHONE, ENCRYPTEDSTRING {
+                Integer maxLength = d.getLength();
+                return maxLength > 0 ? 'Test'.left(maxLength) : 'Test';
+            }
+            when EMAIL {
+                return 'required.field@example.invalid';
+            }
+            when URL {
+                return 'https://example.invalid';
+            }
+            when BOOLEAN {
+                return false;
+            }
+            when INTEGER {
+                return 0;
+            }
+            when DOUBLE, CURRENCY, PERCENT {
+                return 0.0;
+            }
+            when DATE {
+                return Date.today();
+            }
+            when DATETIME {
+                return System.now();
+            }
+            when TIME {
+                return Time.newInstance(0, 0, 0, 0);
+            }
+            when REFERENCE {
+                for (Schema.SObjectType target : d.getReferenceTo()) {
+                    if (target == User.SObjectType) {
+                        return UserInfo.getUserId();
+                    }
+                    if (target == Account.SObjectType && !buildingAccountFixture) {
+                        buildingAccountFixture = true;
+                        Account fixture = new Account(Name = 'Required Field Fixture');
+                        fillRequiredFields(fixture);
+                        try {
+                            insert fixture;
+                        } finally {
+                            buildingAccountFixture = false;
+                        }
+                        return fixture.Id;
+                    }
+                }
+                return null;
+            }
+            when else {
+                return null;
+            }
+        }
     }
 
     /**

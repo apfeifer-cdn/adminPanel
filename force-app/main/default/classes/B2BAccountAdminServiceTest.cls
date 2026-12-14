@@ -249,7 +249,7 @@ private class B2BAccountAdminServiceTest {
 
         Account a = B2BAccountAdminTestUtils.newAccount('Acme');
         Contact noEmail = new Contact(AccountId = a.Id, LastName = 'NoEmail');
-        insert noEmail;
+        B2BAccountAdminTestUtils.insertContact(noEmail);
         try {
             B2BAccountAdminService.inviteExistingContact(a.Id, noEmail.Id, cfg);
             System.assert(false, 'Expected rejection for a Contact without email');
@@ -314,7 +314,7 @@ private class B2BAccountAdminServiceTest {
         Account a = B2BAccountAdminTestUtils.newAccount('Acme');
         Contact taken = B2BAccountAdminTestUtils.newContact(a.Id, 'Terry', 'Taken', false);
         Contact blank = new Contact(AccountId = a.Id, LastName = 'Blank');
-        insert blank;
+        B2BAccountAdminTestUtils.insertContact(blank);
 
         try {
             B2BAccountAdminService.setContactEmail(a.Id, blank.Id, taken.Email);
@@ -338,7 +338,7 @@ private class B2BAccountAdminServiceTest {
         // Same email on a different Account is fine (as long as no login uses it).
         Account other = B2BAccountAdminTestUtils.newAccount('Other');
         Contact elsewhere = new Contact(AccountId = other.Id, LastName = 'Elsewhere');
-        insert elsewhere;
+        B2BAccountAdminTestUtils.insertContact(elsewhere);
         B2BAccountAdminService.setContactEmail(other.Id, elsewhere.Id, taken.Email);
         System.assertEquals(taken.Email, [SELECT Email FROM Contact WHERE Id = :elsewhere.Id].Email);
     }
@@ -354,7 +354,7 @@ private class B2BAccountAdminServiceTest {
         String login = [SELECT Username FROM User WHERE Id = :u.Id].Username;
 
         Contact blank = new Contact(AccountId = a.Id, LastName = 'Blank');
-        insert blank;
+        B2BAccountAdminTestUtils.insertContact(blank);
         try {
             B2BAccountAdminService.setContactEmail(a.Id, blank.Id, login);
             System.assert(false, 'Expected login-in-use rejection');
@@ -370,7 +370,7 @@ private class B2BAccountAdminServiceTest {
     static void setContactEmail_updates_contact_record() {
         Account a = B2BAccountAdminTestUtils.newAccount('Acme');
         Contact c = new Contact(AccountId = a.Id, LastName = 'Blank');
-        insert c;
+        B2BAccountAdminTestUtils.insertContact(c);
 
         B2BAccountAdminService.setContactEmail(a.Id, c.Id, 'blank@example.invalid');
         System.assertEquals('blank@example.invalid', [SELECT Email FROM Contact WHERE Id = :c.Id].Email);

@@ -254,7 +254,7 @@ private class B2BAccountAdminControllerTest {
         Contact pending = B2BAccountAdminTestUtils.newContact(p.a.Id, 'Pat', 'Pending', false);
         B2BAccountAdminTestUtils.approve(pending.Id, p.cfg);
         Contact blank = new Contact(AccountId = p.a.Id, LastName = 'Blank');
-        insert blank;
+        B2BAccountAdminTestUtils.insertContact(blank);
 
         System.runAs(p.adminU) {
             B2BAccountAdminController.cancelInvite(pending.Id,
